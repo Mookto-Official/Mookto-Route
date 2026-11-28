@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+.env.local
+*.log
+logs/
+
+# Build
+dist/
+build/
+*.zip
+Compressed/
+
+# System
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Mookto Route
+server/__pycache__/
+examples/__pycache__/
+node_modules/
+
+# Local dev
+probe.py
+devtools/

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "zeroapi/gemini",
+  "providers": {
+    "zeroapi": {
+      "name": "Mookto Route (local browser)",
+      "env": [
+        "ZEROAPI_API_KEY"
+      ],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:8000/v1"
+      },
+      "models": {
+        "gemini": {
+          "name": "Gemini via Mookto Route"
+        },
+        "deepseek": {
+          "name": "DeepSeek via Mookto Route"
+        },
+        "chatgpt": {
+          "name": "ChatGPT via Mookto Route"
+        },
+        "kimi": {
+          "name": "Kimi via Mookto Route"
+        },
+        "glm": {
+          "name": "GLM via Mookto Route"
+        },
+        "qwen": {
+          "name": "Qwen via Mookto Route"
+        },
+        "meta": {
+          "name": "Meta AI via Mookto Route"
+        },
+        "arena": {
+          "name": "Arena via Mookto Route"
+        },
+        "auto": {
+          "name": "Auto via Mookto Route"
+        }
+      }
+    }
+  }
+}

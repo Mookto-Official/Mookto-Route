@@ -1,0 +1,18 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "model": "openai-compatible/gemini",
+  "provider": {
+    "openai-compatible": {
+      "options": {
+        "apiKey": "zeroapi",
+        "baseURL": "http://127.0.0.1:8000/v1"
+      },
+      "models": {
+        "gemini": {
+          "name": "Gemini via Mookto Route",
+          "tool_call": true
+        }
+      }
+    }
+  }
+}
