@@ -1,366 +1,370 @@
-# Mookto Route — OpenAI-Compatible Browser AI Bridge
+<div align="center">
 
-Mookto Route connects ChatGPT, DeepSeek, Gemini, Kimi, GLM, Qwen, Meta AI, and Arena browser sessions to a local OpenAI-compatible API. Your signed-in browser sessions power the requests.
+# Mookto Route
 
-![Version](https://img.shields.io/badge/version-1.7.7-blue)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![License](https://img.shields.io/badge/license-GPL--3.0-blue)
+### Your browser. One local AI gateway. Multiple providers.
 
-Mookto Route is the branded release of the existing ZeroAPI browser bridge, built on the earlier ZeroScript work by sebattfg. Upstream attribution and the original GPL-3.0 license are retained; this release changes the project identity and presentation, not the underlying behavior.
+A lightweight, OpenAI-compatible bridge that connects supported browser AI sessions to local applications through a single API.
 
-## Project identity
+<p>
+  <img alt="Version 1.7.7" src="https://img.shields.io/badge/version-1.7.7-2563eb?style=for-the-badge">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-3776ab?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="Manifest V3" src="https://img.shields.io/badge/Browser_Extension-Manifest_V3-16a34a?style=for-the-badge">
+  <img alt="GPL 3.0" src="https://img.shields.io/badge/License-GPL--3.0-7c3aed?style=for-the-badge">
+</p>
 
-**Mookto Route** is the product name for this distribution. It remains compatible with the existing API routes, model IDs, configuration keys, and browser-extension internals so existing setups continue to work. This is a rebrand of the existing project, not a claim that the upstream code was authored from scratch. The original ZeroAPI / ZeroScript lineage and GPL-3.0 license are preserved.
+[Features](#-features) · [Quick Start](#-quick-start) · [API](#-api-reference) · [Configuration](#-configuration) · [Security](#-security-notes) · [Contributing](#-contributing)
 
-Upstream reference: [RubCut/ZeroAPI](https://github.com/RubCut/ZeroAPI).
+</div>
 
-## Features
+---
 
-- OpenAI-compatible: Works with OpenAI SDK, SkyrimNet, OpenCode, Kilo Code, Aider, Cline, LangChain, OpenWebUI, and other OpenAI Chat Completions clients (subject to client/model feature support).
-- Site names as models: `deepseek`, `chatgpt`, `gemini`, `kimi`, `glm`, `qwen`, `meta`, `arena`, `auto`
-- File support: Any file type via `image_url` or `file` parts, auto-cleared after insertion
-- Provider routing: Each model request is assigned to an idle tab for its matching provider
-- Tunnel detection + auto-start: Detects public URLs from ngrok, Cloudflare, localtunnel, bore; can auto-start tunnel from config
-- Compact UI: Clean console with server URLs, models, controls
-- Same-provider tab pool: automatically opens up to five separate fresh-chat tabs on demand, uses any idle tab, and reuses older tabs as soon as they become free
-- Queue-aware timeout: default 30 minutes, configurable with `chat_timeout_seconds` or `ZEROAPI_CHAT_TIMEOUT`
-- Config file: `zeroapi_config.json` for ports, keys, models, tunnels
+## What is Mookto Route?
 
-## Universal OpenAI-compatible API: five fixed channels + Universal lane (v1.7.7)
+**Mookto Route** connects supported AI chat websites already open in your browser to a local API server. It provides a familiar OpenAI-style Chat Completions interface, allowing desktop applications, scripts, developer tools and other compatible clients to send requests to browser sessions.
 
-### Caller-aware backend mode + generic function-tool bridge (v1.7.7)
-Every request is treated as an OpenAI Chat Completions request from an external caller. Mookto Route tells the browser model to preserve the caller's system/developer instructions and exact output format (plain text, JSON, XML, game-action payloads, or other structured formats). It blocks only the provider website's own UI features and tools, such as its built-in Canvas/search/code interpreter; it does not disable tools or action protocols supplied by the caller.
+Instead of configuring a separate provider integration in every client, point your applications to one local endpoint. Mookto Route handles provider routing, browser-tab selection, request queues, response collection and optional streaming.
 
-When a client sends an OpenAI `tools` array, Mookto Route passes the declared names, descriptions, schemas and `tool_choice` to the browser model. Since browser chat pages do not expose a native OpenAI function-call API, the model is asked to emit a compact, schema-bound XML call. Mookto Route validates that call against the caller's tool schema and returns a standard OpenAI `message.tool_calls` response with `finish_reason: "tool_calls"` (or a streaming `delta.tool_calls`). The calling application—not Mookto Route—executes its tools and sends tool results on the next turn. This adapter is generic; it is not tied to Cline.
+The project has three main parts:
 
-When no OpenAI `tools` array is supplied, Mookto Route does not invent or force a tool protocol. It preserves the caller's own instructions and structured output. This is important for SkyrimNet, whose NPC dialogue, action selection, memory and other tasks use SkyrimNet's own prompt templates and output formats. Cline's legacy XML instructions are only specially recognized when they are actually present in the incoming request.
+1. **Local API server** — accepts compatible requests and coordinates work.
+2. **Browser extension** — connects the server to supported chat tabs.
+3. **Client applications** — use the local API as a custom OpenAI-compatible provider.
 
+Mookto Route uses sessions you have already signed in to. It does not create provider accounts, grant subscriptions or provide official provider API access.
 
-Each provider has its own pool of up to five browser tabs. Mookto Route first checks every open tab for that provider and sends a request to the oldest idle tab. If all current tabs are busy, it opens fresh provider tabs on demand in the same Chrome profile and uses the same signed-in account. New pool slots are warmed concurrently instead of waiting for each page load serially.
+## ✨ Features
 
-When an older tab finishes, it becomes eligible for the next request and is reused; pool tabs stay open instead of being discarded. If all five are busy, later requests wait in a FIFO queue until a tab becomes idle. Each individual browser tab handles one prompt at a time, while different tabs can generate in parallel. Different providers have independent pools.
+- **One familiar API** — OpenAI-compatible Chat Completions for applications that support a custom base URL.
+- **Multiple browser providers** — route requests to DeepSeek, ChatGPT, Gemini, Kimi, GLM, Qwen, Meta AI or Arena.
+- **Six independent request lanes** — five fixed channels plus a separate Universal endpoint.
+- **Isolated queues** — each fixed channel has its own FIFO queue; Universal requests are queued separately by provider.
+- **Parallel work** — separate tabs can process requests concurrently, while each individual tab handles one prompt at a time.
+- **Background response tracking** — responses are correlated with their originating request and browser tab, including while the tab is inactive.
+- **Server-sent events** — stream response chunks in OpenAI-style SSE format, with periodic keep-alive comments during quiet periods.
+- **Caller-defined tool bridge** — adapts supported OpenAI function-tool requests to a structured browser response and converts recognised calls back into OpenAI-style tool calls.
+- **Image and file message parts** — forwards supported attachment formats through the browser extension; actual file support depends on the selected website.
+- **Built-in dashboard** — view server status, connected providers, models, endpoints and tunnel information.
+- **Optional tunnel support** — work with Cloudflare Tunnel, ngrok, LocalTunnel, bore or a custom command.
+- **Simple configuration** — manage the host, port, timeout and tunnel options in one JSON file.
 
-For providers that support it, a reused tab starts a fresh chat before every API request. This keeps OpenAI-style requests isolated instead of accidentally appending each new request to the previous browser conversation. The response collector reads only the assistant turn created after that request's baseline count. Responses and chunks are accepted only from the browser tab that owns that request ID. Streaming deltas are forwarded separately from cumulative content snapshots to avoid duplicated/garbled text.
+## 🌐 Supported providers
 
-Pool tabs are briefly activated for prompt submission and the previously active tab is restored after the provider confirms the send action; generation then continues in the background. The foreground send phase has one global lock. Provider-switch metadata updates never activate a tab, so a new request cannot steal focus while another tab is still pasting, uploading, or clicking Send. If a send acknowledgement times out, the background worker checks the tab's explicit `submitting` state before releasing the focus lock.
+Use the model ID shown below in the <code>model</code> field of your API request.
 
-Streaming responses emit an SSE comment heartbeat every 10 seconds while the browser is queued or a model is thinking without producing visible tokens. This keeps idle-read timeouts in client applications from expiring during long silent periods. The browser-side response wait is 30 minutes, matching the server's default 1800-second request timeout. Provider websites can still apply their own rate limits or restrict parallel sessions; Mookto Route's five-tab pool is a local scheduling limit.
+| Model ID | Browser provider | Website |
+|---|---|---|
+| <code>deepseek</code> | DeepSeek | [chat.deepseek.com](https://chat.deepseek.com/) |
+| <code>chatgpt</code> | ChatGPT | [chatgpt.com](https://chatgpt.com/) |
+| <code>gemini</code> | Gemini | [gemini.google.com](https://gemini.google.com/) |
+| <code>kimi</code> | Kimi | [kimi.ai](https://www.kimi.ai/) |
+| <code>glm</code> | GLM / Z.ai | [chat.z.ai](https://chat.z.ai/) |
+| <code>qwen</code> | Qwen | [chat.qwen.ai](https://chat.qwen.ai/) |
+| <code>meta</code> | Meta AI | [meta.ai](https://www.meta.ai/) |
+| <code>arena</code> | Arena | [arena.ai](https://arena.ai/) |
+| <code>auto</code> | Any available provider | Selected automatically |
 
-Response tracking is event-driven: a `MutationObserver` watches the provider page for reply text and generation-state changes, then the content script sends deltas/final output to the extension background worker. The worker validates the request ID and owning tab ID, then forwards the response to the local API WebSocket even when the provider tab is inactive. Browser focus is borrowed only for the short prompt-submission phase; it is not required to read or deliver the response.
+Additional aliases are available for compatibility, including <code>deepseek-chat</code>, <code>deepseek-reasoner</code>, <code>gpt-4o</code>, <code>gpt-4o-mini</code>, <code>gemini-2.0-flash</code>, <code>kimi-k2</code>, <code>glm-4</code> and <code>qwen-turbo</code>.
 
+**Important:** Model IDs are routing aliases. The actual model, version, features and availability are determined by the provider website and the account currently signed in to that browser session. An alias does not unlock or guarantee access to a specific paid model.
 
-### Five independent API channels + Universal endpoint (v1.7.7)
+## 🧭 How it works
 
-The original `/v1/chat/completions` endpoint is the **Universal** lane: it gets its own provider-specific browser tab, separate from the five fixed channels. Requests to the same provider are queued on that Universal tab, and a different provider gets its own Universal tab when needed. This makes the default route usable alongside all five dedicated channels.
+~~~mermaid
+flowchart TD
+    A["Compatible client<br/>Desktop app / script / agent"] -->|"OpenAI-style HTTP request"| B["Mookto Route API server"]
+    B <-->|"WebSocket messages"| C["Browser extension"]
+    C --> D["Tab selection<br/>Queues and request tracking"]
+    D --> E["Supported AI chat website"]
+    E -->|"Generated response"| D
+    D --> C
+    C --> B
+    B -->|"JSON response or SSE stream"| A
+~~~
 
-Five fixed channel endpoints are also available:
+1. Your application sends a Chat Completions request to the local server.
+2. The server resolves the requested model to a browser provider.
+3. The extension selects the relevant tab or lane and submits the prompt.
+4. The extension observes the provider response and associates it with the request ID.
+5. The server returns a standard response or streams chunks to your application.
 
-- `POST /v1/channel/1/chat/completions`
-- `POST /v1/channel/2/chat/completions`
-- `POST /v1/channel/3/chat/completions`
-- `POST /v1/channel/4/chat/completions`
-- `POST /v1/channel/5/chat/completions`
+Browser focus is used for the short prompt-submission stage when required by a provider website. Response tracking continues in the background, and the previously active tab is restored after submission when possible.
 
-Each channel is pinned to one browser tab and has its own FIFO request queue. Its tab is selected on the first request using the requested model/provider (for example `gemini` or `chatgpt`) and reused for later requests on that channel. Different channels can generate in parallel; prompt submission remains serialized briefly because provider sites may require the target tab to be foreground during paste/Send. A channel never borrows another channel's tab. Assignments are persisted in Chrome storage and cleared when their tab closes. If a channel's provider changes, that channel is assigned a new matching tab. The first request may open a new provider tab if no unassigned idle tab is available.
+## 🚀 Quick Start
 
-Example (OpenAI SDK):
+### Requirements
 
-```python
+- Windows, macOS or Linux
+- Python 3.9 or newer
+- Google Chrome or a compatible Chromium-based browser that supports Manifest V3 extensions
+- An account signed in to a supported provider website
+- An internet connection
+
+### 1. Download the project
+
+Download and extract this repository, or clone it:
+
+~~~bash
+git clone https://github.com/Mookto-Official/Mookto-Route.git
+cd Mookto-Route
+~~~
+
+### 2. Start the local server
+
+**Windows**
+
+Double-click <code>start_api.bat</code>, or run:
+
+~~~powershell
+python -m pip install -r requirements.txt
+python zeroapi.py
+~~~
+
+**macOS / Linux**
+
+~~~bash
+chmod +x start_api.sh
+./start_api.sh
+~~~
+
+You can also start the server directly:
+
+~~~bash
+python zeroapi.py
+~~~
+
+The default port is **8000**. Once started, open:
+
+- Dashboard: [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
+- Health check: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
+- Model list: [http://127.0.0.1:8000/v1/models](http://127.0.0.1:8000/v1/models)
+
+### 3. Install the browser extension
+
+1. Open <code>chrome://extensions</code> in your Chromium-based browser.
+2. Turn on **Developer mode**.
+3. Select **Load unpacked**.
+4. Choose the <code>zeroapi-extension</code> folder from the project.
+5. Keep the extension enabled.
+
+The extension folder name is retained for compatibility with the existing project layout.
+
+### 4. Connect a provider tab
+
+1. Open a supported provider website in the same browser profile.
+2. Sign in to the provider website.
+3. Wait for the Mookto Route extension indicator to appear.
+4. Select **Use this chat** when the tab is not yet active in the extension.
+5. Check the local dashboard and confirm that the browser/provider is connected.
+
+Repeat these steps for any other provider you plan to use. Keep the relevant browser tabs open while sending requests.
+
+### 5. Send a test request
+
+First, check that the server can list models:
+
+~~~bash
+curl http://127.0.0.1:8000/v1/models
+~~~
+
+Then send a chat request:
+
+~~~bash
+curl http://127.0.0.1:8000/v1/chat/completions -H "Content-Type: application/json" -H "Authorization: Bearer zeroapi" -d "{\"model\":\"deepseek\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello from Mookto Route\"}],\"stream\":false}"
+~~~
+
+The request is routed to a connected browser session matching the requested provider.
+
+## 🔀 API routing: five channels + Universal
+
+Mookto Route provides six separate request lanes.
+
+| Lane | Endpoint | Behaviour |
+|---|---|---|
+| Universal | <code>/v1/chat/completions</code> | Separate provider-specific lane, managed independently from the fixed channels |
+| Channel 1 | <code>/v1/channel/1/chat/completions</code> | Dedicated tab assignment and FIFO queue |
+| Channel 2 | <code>/v1/channel/2/chat/completions</code> | Dedicated tab assignment and FIFO queue |
+| Channel 3 | <code>/v1/channel/3/chat/completions</code> | Dedicated tab assignment and FIFO queue |
+| Channel 4 | <code>/v1/channel/4/chat/completions</code> | Dedicated tab assignment and FIFO queue |
+| Channel 5 | <code>/v1/channel/5/chat/completions</code> | Dedicated tab assignment and FIFO queue |
+
+### Why use separate channels?
+
+A single shared endpoint can become a bottleneck when several applications send requests at the same time. Fixed channels provide separate queues and persistent tab assignments, helping keep workloads apart.
+
+- Requests sent to the same channel are processed in that channel's queue.
+- Different channels can work independently.
+- A channel is assigned a provider tab based on the requested model/provider.
+- Changing the requested provider can cause the channel to be assigned a matching tab.
+- Universal has its own separate routing and queue behaviour.
+
+These lanes organise local browser work. They do **not** create separate provider accounts, increase provider quotas or bypass website rate limits.
+
+### Python example — Universal endpoint
+
+Install the OpenAI Python client:
+
+~~~bash
+python -m pip install openai
+~~~
+
+~~~python
 from openai import OpenAI
-client = OpenAI(base_url="http://127.0.0.1:8000/v1/channel/1", api_key="zeroapi")
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8000/v1",
+    api_key="zeroapi"
+)
+
 response = client.chat.completions.create(
     model="gemini",
-    messages=[{"role": "user", "content": "Hello from channel 1"}],
-    stream=True,
+    messages=[
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": "Explain how a local API gateway works."}
+    ]
 )
+
+print(response.choices[0].message.content)
+~~~
+
+### Python example — dedicated channel
+
+Change the base URL to the channel you want to use:
+
+~~~python
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8000/v1/channel/1",
+    api_key="zeroapi"
+)
+
+response = client.chat.completions.create(
+    model="deepseek",
+    messages=[{"role": "user", "content": "Hello from channel 1"}],
+    stream=True
+)
+
 for chunk in response:
     if chunk.choices and chunk.choices[0].delta.content:
         print(chunk.choices[0].delta.content, end="", flush=True)
-```
+~~~
 
-Use a different base URL ending in `/v1/channel/2` through `/v1/channel/5` for other independent tabs. The default `/v1/chat/completions` URL uses a separate Universal tab, so the intended layout is five channel tabs plus one Universal tab. These routes isolate local browser requests; they do not create separate provider accounts or bypass provider rate limits.
+For other lanes, replace <code>/channel/1</code> with <code>/channel/2</code> through <code>/channel/5</code>.
 
+## ⚡ Streaming and request handling
 
-## SkyrimNet setup (Gemini + six independent routes)
+When <code>"stream": true</code> is included in a Chat Completions request, Mookto Route returns Server-Sent Events (SSE) in the OpenAI Chat Completions chunk format.
 
-SkyrimNet documents support for any OpenAI-style API. Use the full completion URL `http://127.0.0.1:8000/v1/chat/completions`, API key `zeroapi`, and model `gemini` for the Universal route. To isolate high-traffic SkyrimNet task categories, set their individual model endpoint to one of the fixed channel URLs below (same key and model):
+The extension tracks responses using request IDs and the originating browser tab. Incremental response updates are forwarded to the server, while the server sends separate content deltas to the client.
 
-| SkyrimNet task | Endpoint | Purpose |
-|---|---|---|
-| Dialogue | `http://127.0.0.1:8000/v1/channel/1/chat/completions` | Main NPC conversations |
-| GameMaster | `http://127.0.0.1:8000/v1/channel/2/chat/completions` | Scene direction |
-| Memory | `http://127.0.0.1:8000/v1/channel/3/chat/completions` | Long-term memory tasks |
-| Meta | `http://127.0.0.1:8000/v1/channel/4/chat/completions` | Context / speaker analysis |
-| Decisions | `http://127.0.0.1:8000/v1/channel/5/chat/completions` | Mood and speaker decisions |
-| Other / low-use tasks | `http://127.0.0.1:8000/v1/chat/completions` | Shared Universal lane |
+During periods when a browser request is queued or the provider is thinking without producing visible text, the stream sends a periodic SSE comment heartbeat. The default request timeout is **1,800 seconds (30 minutes)** and can be changed in configuration.
 
-Use `gemini` and `zeroapi` for all six routes. If SkyrimNet presents a separate Base URL field and appends `/chat/completions` itself, enter the matching base (`http://127.0.0.1:8000/v1` or `.../v1/channel/N`) instead of the full URL. Keep SkyrimNet's original task prompts and output templates: Mookto Route does not convert in-game action-selection text into Cline workspace tools when no OpenAI `tools` array is present.
+Actual response speed, parallel availability and maximum throughput still depend on the selected provider website, browser performance, account limits and network conditions.
 
-The five fixed channels each own a separate Gemini tab, and the Universal route owns a sixth. Requests queued on the same route are processed sequentially; different routes can generate concurrently. Provider/account rate limits still apply.
+## 🧰 Tool-call compatibility
 
-### Compatibility scope and honest limits
+Mookto Route can adapt caller-supplied OpenAI function tools.
 
-- Implements OpenAI-style **Chat Completions** at `/v1/chat/completions`, `/v1/models`, and the five channel variants; streaming uses SSE.
-- OpenAI function tools are adapted through a browser-model XML representation and converted back into standard `tool_calls`. This is a compatibility shim, not native function calling inside the provider website; the model must follow the tool-call instruction.
-- It is not a complete clone of every OpenAI API: `/v1/responses` is not implemented. Browser UI providers may not honor all sampling controls (such as `top_p`, penalties, or token limits) even when a client sends them.
-- SkyrimNet NPC action selection is distinct from a code agent's file/terminal tools. Mookto Route preserves SkyrimNet's prompt-driven structured outputs; the MCP tools SkyrimNet exposes on port 8889 are for external AI assistants, not automatically executed by Mookto Route.
+When a request includes a <code>tools</code> array:
 
-## Coding-agent alternatives
+1. The server forwards the declared tool names, descriptions, parameter schemas and tool-choice setting.
+2. The browser model is asked to return a compact structured representation of a tool call.
+3. Mookto Route checks the returned structure against the caller's declared schema.
+4. A recognised call is returned in the OpenAI-style <code>message.tool_calls</code> field, with <code>finish_reason: "tool_calls"</code>.
+5. The calling application executes the tool and sends its result in a follow-up request.
 
-Mookto Route is not tied to Cline. See [`docs/AGENT_CLIENT_ALTERNATIVES.md`](docs/AGENT_CLIENT_ALTERNATIVES.md) for setup examples for **Kilo Code** (closest IDE-style alternative), **OpenCode** (terminal-first agent), and **Aider** (Git-oriented CLI). The included `opencode.json` is configured for the local Universal endpoint.
+This is a compatibility bridge, **not native function calling inside the provider website**. The selected model must follow the supplied tool instructions and return a recognisable structured call. A model may return ordinary text instead, and tool-call reliability can vary by model.
 
-## Supported Models
+Mookto Route does not execute tools belonging to the calling application.
 
-| Model ID | Provider | Site |
-|----------|----------|------|
-| `deepseek` | DeepSeek | chat.deepseek.com |
-| `chatgpt` | ChatGPT | chatgpt.com |
-| `gemini` | Gemini | gemini.google.com |
-| `kimi` | Kimi K2 | kimi.ai |
-| `glm` | GLM-4 | chat.z.ai |
-| `qwen` | Qwen Turbo | chat.qwen.ai |
-| `meta` | Meta AI | meta.ai |
-| `arena` | Arena | arena.ai |
-| `auto` | Any active tab | — |
+## 🔌 Client integrations
 
-Aliases also work: `deepseek-chat`, `deepseek-reasoner`, `gpt-4o`, `gpt-4o-mini`, `gemini-2.0-flash`, etc.
+Any application that supports a custom OpenAI-compatible Chat Completions base URL can potentially connect to Mookto Route.
 
-## Quick Start
+Examples include:
 
-### 1. Run Server
+- OpenAI Python SDK and compatible SDKs
+- OpenCode
+- Kilo Code
+- Cline
+- Aider
+- LangChain integrations using an OpenAI-compatible chat client
+- Open WebUI and other self-hosted chat frontends
 
-Windows: double-click `start_api.bat`
+Compatibility depends on the features each client uses. A custom base URL does not imply support for every API endpoint or every advanced feature of that client.
 
-macOS/Linux: `./start_api.sh` or `python zeroapi.py`
+### OpenCode example
 
-```
- Mookto Route v1.7.7 | OpenAI-Compatible API Server
- ------------------------------------------------------------
- Status: RUNNING | Port: 8000 | Browsers: 0
- ------------------------------------------------------------
+The repository includes an example configuration file: <code>opencode.mookto-route.example.json</code>.
 
- Server
-   Local:   http://localhost:8000
-   Network: http://192.168.1.50:8000
-   Public:  (none)
+Copy it to <code>opencode.json</code> if you want to use the supplied example as your starting point:
 
- Auth
-   API Key: zeroapi
-
- Models
-   deepseek  chatgpt  gemini  kimi  glm  qwen  meta  arena
-   0 browsers, 0 providers, auto-switch: on
-
- Endpoints
-   /  /v1/models  /v1/chat/completions  /v1/channel/1-5/chat/completions  /api/tunnels  /health
-   Dashboard: http://localhost:8000/
-
- Logs: OFF | Tunnels: 0 | Providers: none
- ------------------------------------------------------------
- [L] Logs  [T] Tunnels  [S] Tunnel Start/Stop  [R] Reload  [C] Clear  [Q] Quit
- ------------------------------------------------------------
-```
-
-### 2. Install Extension
-
-- Open `chrome://extensions` in Chrome/Edge/Brave
-- Enable Developer mode
-- Click Load unpacked
-- Select `zeroapi-extension/` folder from this repo
-
-### 3. Open AI Chat
-
-Open https://chat.deepseek.com and log in.
-
-### Upgrade from an older Enhanced Edition
-
-For v1.7.7, remove the old unpacked Mookto Route entry in `chrome://extensions`, then use **Load unpacked** on this release's `zeroapi-extension` folder. Verify Chrome shows extension version **1.7.7**. Close all existing provider tabs (Gemini/ChatGPT/etc.) and reopen them so no old content script remains loaded. Five fixed channel tabs remain separate, and the default Universal endpoint owns an additional provider tab (six concurrent Gemini tabs when all five channels plus Universal are used).
-
-Extension bar at bottom shows: `Mookto Route [deepseek] Active`. If not active, click `Use this chat`.
-
-For other providers, open their sites in separate tabs.
-
-### 4. Test API
-
-```bash
-curl http://localhost:8000/v1/models
-```
-
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="http://localhost:8000/v1", api_key="zeroapi")
-
-resp = client.chat.completions.create(
-    model="deepseek",
-    messages=[{"role": "user", "content": "Hello!"}]
-)
-print(resp.choices[0].message.content)
-```
-
-## Tutorial: opencode + DeepSeek via Mookto Route
-
-This is the recommended setup for local coding agent using your DeepSeek browser session.
-
-### What is opencode?
-
-opencode is an open-source AI coding agent that supports OpenAI-compatible providers. With Mookto Route, you can use DeepSeek (or any browser chat) as its engine without API keys.
-
-### Step 1: Install opencode
-
-https://opencode.ai
-
-```bash
-# macOS / Linux
-curl -fsSL https://opencode.ai/install | bash
-
-# or npm
-npm i -g opencode-ai
-```
-
-Verify:
-
-```bash
-opencode --version
-```
-
-### Step 2: Start Mookto Route + DeepSeek
-
-1. Run server: `python zeroapi.py` or `start_api.bat`
-2. Load extension in browser
-3. Open https://chat.deepseek.com, log in, make sure tab shows `Mookto Route [deepseek] Active`
-4. Check dashboard http://localhost:8000/ — should show 1 browser connected, provider `deepseek`
-
-### Step 3: Configure opencode to use Mookto Route
-
-In your project root, create `opencode.json`:
-
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "zeroapi": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Mookto Route (local browser)",
-      "options": {
-        "baseURL": "http://localhost:8000/v1",
-        "apiKey": "zeroapi"
-      },
-      "models": {
-        "deepseek": {
-          "name": "DeepSeek"
-        }
-      }
-    }
-  }
-}
-```
-
-Or use the example file from this repo:
-
-```bash
+~~~bash
 cp opencode.mookto-route.example.json opencode.json
-```
+~~~
 
-If you want all models available, use this expanded version:
+Review the selected model and local URL before starting OpenCode. Keep your existing configuration backed up before replacing or merging settings.
 
-```json
+For additional client configuration examples, see the example files in the repository and the official documentation for your chosen client.
+
+## 📚 API reference
+
+### Core endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | <code>/</code> | Local dashboard |
+| GET | <code>/health</code> | Health and connection status |
+| GET | <code>/status</code> | HTML status page |
+| GET | <code>/api/status</code> | Server status data |
+| GET | <code>/v1/models</code> | Primary model IDs |
+| GET | <code>/v1/models/all</code> | Full model and alias list |
+| GET | <code>/v1/models/active</code> | Active models and browser status |
+| GET | <code>/api/active-models</code> | Active provider/model details |
+| POST | <code>/v1/chat/completions</code> | Universal Chat Completions |
+| POST | <code>/v1/channel/1-5/chat/completions</code> | Five dedicated channel endpoints |
+| POST | <code>/v1/completions</code> | Legacy completion format |
+| GET | <code>/api/tunnels</code> | Tunnel status and configuration |
+| POST | <code>/api/tunnels/start</code> | Tunnel start helper |
+| GET | <code>/api/tools</code> | Registered external tool information |
+
+See [docs/API.md](docs/API.md) for request formats, streaming examples, model routing and WebSocket message details.
+
+### Common Chat Completions fields
+
+The server accepts the common OpenAI Chat Completions structure, including:
+
+- <code>model</code>
+- <code>messages</code>
+- <code>stream</code>
+- <code>temperature</code>
+- <code>max_tokens</code>
+- <code>tools</code>
+- <code>tool_choice</code>
+
+Support for optional parameters depends on the provider website. Some parameters may be accepted by the API but ignored or interpreted differently by the browser model.
+
+## ⚙️ Configuration
+
+Edit <code>zeroapi_config.json</code> in the project root.
+
+~~~json
 {
-  "$schema": "https://opencode.ai/config.json",
-  "provider": {
-    "zeroapi": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Mookto Route",
-      "options": {
-        "baseURL": "http://localhost:8000/v1",
-        "apiKey": "zeroapi"
-      },
-      "models": {
-        "deepseek": { "name": "DeepSeek" },
-        "chatgpt": { "name": "ChatGPT" },
-        "gemini": { "name": "Gemini" },
-        "auto": { "name": "Auto" }
-      }
-    }
-  },
-  "model": "zeroapi/deepseek"
-}
-```
-
-Set default model:
-
-```json
-{
-  "model": "zeroapi/deepseek"
-}
-```
-
-### Step 4: Run opencode
-
-```bash
-opencode
-# or
-opencode run "Explain this codebase"
-```
-
-opencode will now:
-
-1. Call `http://localhost:8000/v1/chat/completions` with `model: deepseek`
-2. Mookto Route server forwards prompt to your DeepSeek browser tab via WebSocket
-3. Extension types prompt into chat.deepseek.com and reads response
-4. Response streams back to opencode as OpenAI-compatible chunks
-
-You should see streaming in opencode TUI, and in browser tab you will see messages appearing.
-
-### Step 5: Tips for DeepSeek
-
-- Keep DeepSeek tab visible (not minimized) — Chrome throttles background tabs
-- DeepSeek has strong reasoning, good for code. Use `deepseek` model id.
-- For files: opencode sends file context automatically, Mookto Route injects them via `image_url` parts and auto-clears after.
-- If you request `gemini` but only `deepseek` tab open, Mookto Route will use `deepseek` anyway (or auto-switch if you have both tabs open and auto-switch enabled).
-
-### Troubleshooting opencode
-
-- `No browser connected`: Make sure extension shows Active and server shows Browsers: 1
-- `Timeout`: DeepSeek may be thinking — wait 30s, check browser tab for errors
-- `Model not found`: Check `opencode.json` provider id matches `zeroapi` and model is `deepseek`
-- Browser tab not typing: Refresh chat.deepseek.com, click `Use this chat` again
-- Want public URL for remote opencode: enable tunnel in `zeroapi_config.json` (see Tunnels section)
-
-## Other Integrations
-
-### OpenAI Python SDK
-
-```python
-from openai import OpenAI
-client = OpenAI(base_url="http://localhost:8000/v1", api_key="zeroapi")
-client.chat.completions.create(model="deepseek", messages=[{"role":"user","content":"hi"}])
-```
-
-### OpenWebUI
-
-Settings -> Connections -> OpenAI -> Base URL: `http://localhost:8000/v1`, API Key: `zeroapi`
-
-### LangChain
-
-```python
-from langchain_openai import ChatOpenAI
-llm = ChatOpenAI(base_url="http://localhost:8000/v1", api_key="zeroapi", model="deepseek")
-```
-
-## Configuration
-
-`zeroapi_config.json`:
-
-```json
-{
-  "host": "0.0.0.0",
+  "host": "127.0.0.1",
   "port": 8000,
-  "api_key": "zeroapi",
+  "api_key": "change-this-local-client-value",
   "log_enabled": false,
+  "theme": "dark",
+  "auto_clear_files": true,
+  "allowed_origins": ["*"],
+  "default_model": "deepseek",
   "auto_switch_tabs": true,
   "notify_on_switch": true,
   "tunnel_auto_detect": true,
+  "tunnel_url": "",
+  "public_url": "",
+  "external_urls": [],
   "tunnel": {
     "enabled": false,
     "provider": "cloudflare",
@@ -368,48 +372,90 @@ llm = ChatOpenAI(base_url="http://localhost:8000/v1", api_key="zeroapi", model="
     "port": null,
     "subdomain": "",
     "custom_command": "",
-    "extra_args": ""
+    "extra_args": "",
+    "url_file": ""
   },
-  "models": ["deepseek", "chatgpt", "gemini", "kimi", "glm", "qwen", "meta", "arena", "auto"]
+  "models": [
+    "deepseek",
+    "chatgpt",
+    "gemini",
+    "kimi",
+    "glm",
+    "qwen",
+    "meta",
+    "arena",
+    "auto"
+  ],
+  "chat_timeout_seconds": 1800
 }
-```
+~~~
 
-CLI args:
+The example above uses <code>127.0.0.1</code> so the service listens only on the local machine. Review the host value in your local configuration before starting the server.
 
-```bash
-python zeroapi.py --port 8000 --api-key mykey --tunnel-provider cloudflare --tunnel-autostart
+### Main settings
+
+| Setting | Purpose |
+|---|---|
+| <code>host</code> | Network interface to bind, such as <code>127.0.0.1</code> or <code>0.0.0.0</code> |
+| <code>port</code> | Local HTTP/WebSocket server port |
+| <code>api_key</code> | Client compatibility value used in SDK configuration |
+| <code>log_enabled</code> | Enable or disable server access logging |
+| <code>default_model</code> | Default model label used by the configuration |
+| <code>auto_switch_tabs</code> | Allow extension-side provider/tab switching |
+| <code>notify_on_switch</code> | Show provider-switch notifications |
+| <code>tunnel_auto_detect</code> | Detect supported tunnel URLs |
+| <code>chat_timeout_seconds</code> | Maximum request wait time in seconds |
+| <code>tunnel</code> | Optional tunnel provider and auto-start settings |
+
+### Environment variables
+
+The server recognises these environment variables:
+
+| Variable | Purpose |
+|---|---|
+| <code>ZEROAPI_HOST</code> | Bind address |
+| <code>ZEROAPI_PORT</code> | HTTP/WebSocket port |
+| <code>ZEROAPI_API_KEY</code> | Client compatibility value |
+| <code>ZEROAPI_CHAT_TIMEOUT</code> | Request timeout in seconds |
+| <code>ZEROAPI_TUNNEL_URL</code> | Public tunnel URL |
+| <code>ZEROAPI_PUBLIC_URL</code> | Public service URL |
+| <code>ZEROAPI_TUNNEL_PROVIDER</code> | Tunnel provider |
+| <code>ZEROAPI_WS_PORT</code> | WebSocket port |
+
+### Command-line options
+
+~~~bash
+python zeroapi.py --port 8000
+python zeroapi.py --host 127.0.0.1 --port 8000
+python zeroapi.py --api-key local-client-value
 python zeroapi.py --no-ui
-```
+python zeroapi.py --reload
+python zeroapi.py --tunnel-provider cloudflare --tunnel-autostart
+~~~
 
-Env vars:
+## 🌍 Optional public access with tunnels
 
-```bash
-ZEROAPI_PORT=8000 ZEROAPI_API_KEY=zeroapi ZEROAPI_TUNNEL_URL=https://xxx.trycloudflare.com python zeroapi.py
-```
+Mookto Route can detect or start supported tunnel services so a remote client can reach your local server.
 
-## Tunnels — Public URL
+Examples:
 
-Make local API public:
-
-```bash
-# Cloudflare (recommended)
-cloudflared tunnel --url http://localhost:8000
+~~~bash
+# Cloudflare Tunnel
+cloudflared tunnel --url http://127.0.0.1:8000
 
 # ngrok
 ngrok http 8000
 
-# localtunnel
+# LocalTunnel
 lt --port 8000
 
 # bore
 bore local 8000 --to bore.pub
-```
+~~~
 
-Auto-detection: Mookto Route auto-detects tunnel URLs from ngrok API (4040), cloudflared logs, env vars.
+Tunnel auto-start can be configured in <code>zeroapi_config.json</code>:
 
-Auto-start from config:
-
-```json
+~~~json
 {
   "tunnel": {
     "enabled": true,
@@ -417,103 +463,119 @@ Auto-start from config:
     "auto_start": true
   }
 }
-```
+~~~
 
-Providers: `cloudflare`, `ngrok`, `localtunnel`, `bore`, `custom`
+Use public tunnels only after reviewing the security notes below. A tunnel makes the service reachable from outside your computer; it does not automatically add authentication or access control.
 
-Then UI shows:
+## 🔐 Security notes
 
-```
-   Public:  https://abc.trycloudflare.com [cloudflare]
-            https://abc.trycloudflare.com/v1/chat/completions
-```
+Please read before sharing the service with another device or exposing it through a tunnel.
 
-Use public URL in opencode.json:
+- **The current API key field is not an authentication boundary.** In this release, it is a compatibility value for client configuration; requests are not protected by API-key verification. Do not rely on changing this value to secure the server.
+- For local-only use, bind the server to <code>127.0.0.1</code>.
+- Binding to <code>0.0.0.0</code> can make the service reachable from other devices on your network, depending on firewall rules.
+- Do not expose the server directly to the public internet. Use a properly authenticated reverse proxy, VPN or other access-control layer before allowing remote access.
+- Do not commit personal configuration, provider credentials, cookies, session data, private tunnel URLs or logs.
+- Keep your browser and provider sessions private. Anyone with access to the connected browser profile may be able to use its signed-in sessions.
+- Respect the rules and rate limits of each provider website.
 
-```json
-{
-  "options": {
-    "baseURL": "https://abc.trycloudflare.com/v1",
-    "apiKey": "zeroapi"
-  }
-}
-```
+## 🛠️ Troubleshooting
 
-## API Endpoints
+| Symptom | What to check |
+|---|---|
+| Dashboard does not open | Confirm the server is running and the configured port is correct. |
+| No browser connected | Enable the extension, open a supported provider website and activate the chat tab. |
+| Provider unavailable | Check that the matching provider tab is open and signed in. |
+| Request waits in queue | Check whether the assigned tab is already handling another request. |
+| Request times out | The provider may still be generating, a queue may be busy, or the website may have changed. Review the configured timeout and server logs. |
+| Extension does not detect a page | Refresh the provider tab and confirm the extension has permission to run on that website. |
+| Response is incomplete or duplicated | Reload the provider tab, check the extension/server versions and retry with a fresh chat. |
+| Tool call returned as text | Confirm the client sent a non-empty <code>tools</code> array and try a model that follows the supplied schema reliably. |
+| A model alias does not behave as expected | Remember that aliases route to websites; actual model selection is controlled by the provider session. |
 
-- `GET /` — Dashboard
-- `GET /v1/models` — 9 simple models (site names)
-- `GET /v1/models/all` — 21 models with aliases
-- `GET /api/active-models` — active browsers
-- `GET /api/tunnels` — tunnels + autostart config
-- `POST /api/tunnels/start` — get start command for provider
-- `GET /health` — health, tunnels, providers, auto_switch
-- `GET /api/status` — status
-- `POST /v1/chat/completions` — Universal OpenAI-compatible endpoint; uses a separate extra provider tab, streaming supported
-- `POST /v1/completions` — legacy completions
-- `POST /v1/embeddings` — dummy embeddings (1536 dim)
+Provider websites can change their interfaces without notice. A change to a site's page structure, login flow or response UI may require an adapter update.
 
-## How it Works
+## 🧪 Development and tests
 
-```
-opencode / OpenAI Client
-      |
-      v
-Mookto Route Server (FastAPI :8000) -- WebSocket :8000/ws
-      |
-      v
-Extension (content script + background)
-      |
-      v
-AI Chat Site (chat.deepseek.com, etc.)
-```
+Install the runtime dependencies:
 
-Server selects browser tab by provider (model -> provider map). Extension uses provider-specific DOM logic to type prompt and read response. Streaming via incremental text diff.
+~~~bash
+python -m pip install -r requirements.txt
+~~~
 
-## Development
+Start the server in development mode:
 
-```bash
-pip install -r requirements.txt
-python tests/test_server.py
+~~~bash
 python zeroapi.py --reload
-```
+~~~
 
-## License
+Python tests use pytest:
 
-GPL-3.0 — Based on ZeroScript by sebattfg
+~~~bash
+python -m pip install pytest
+python -m pytest -q tests
+~~~
 
+The browser-extension regression scripts use Node.js. Run an individual script with:
 
-## Caller tool compatibility (v1.7.7)
+~~~bash
+node tests/test_universal_lane.js
+~~~
 
-When any client sends an OpenAI `tools` array, Mookto Route passes the exact schema and asks the browser model for a compact XML tool-call representation that can be converted back to standard OpenAI `tool_calls`, such as:
+Run the other JavaScript test files in the <code>tests</code> directory in the same way.
 
-```xml
-<write_to_file>
-  <path>index.html</path>
-  <content><![CDATA[<!doctype html>...]]></content>
-</write_to_file>
-```
+When reporting a bug, include the Mookto Route version, operating system, Python version, browser name/version, relevant redacted log lines and steps to reproduce. Remove private URLs, account details, cookies and other sensitive data first.
 
-Mookto Route validates the XML call against the original schema and returns a standard OpenAI `tool_calls` response with `finish_reason: "tool_calls"`. The client—not Mookto Route—executes the requested tool and returns the result on the next turn. Legacy JSON tool-call responses remain supported.
+## 📁 Project structure
 
-### Client / agent diagnostics
+~~~text
+Mookto-Route/
+├── docs/                       # API and technical documentation
+├── examples/                   # API client examples
+├── server/                     # FastAPI server and WebSocket manager
+├── tests/                      # Python and JavaScript regression tests
+├── zeroapi-extension/          # Chromium Manifest V3 extension
+│   ├── core/                   # Extension request handling
+│   └── providers/              # Website-specific provider adapters
+├── run_server.py               # Server launcher and terminal UI
+├── zeroapi.py                  # Main entry point
+├── zeroapi_config.json         # Local server configuration
+├── requirements.txt            # Python dependencies
+├── start_api.bat               # Windows launcher
+├── start_api.sh                # macOS/Linux launcher
+├── Dockerfile                  # Container build definition
+└── docker-compose.yml          # Docker Compose example
+~~~
 
-1. Check that the client is sending a non-empty OpenAI `tools` array when native tool calling is enabled.
-2. The server log should show `tool_mode=openai tools=N` where `N > 0`; Mookto Route cannot invent tools the client did not send.
-3. `tool_mode=cline_xml tools=0` means the incoming system prompt contained Cline's legacy XML protocol, which Mookto Route preserves.
-4. `tool_mode=none tools=0` is normal for plain chat and for SkyrimNet prompts that use their own output format; it is not an error by itself.
+## 🤝 Contributing
 
-The browser model may still ignore a function-tool request. If schemas are present but it returns flat text, Mookto Route logs that no structured tool call was detected. Tool-call reliability depends on the selected model and the caller's protocol.
+Community contributions are welcome.
 
+- Search existing issues before opening a new one.
+- Include clear reproduction steps and relevant, redacted logs.
+- Keep provider-specific changes isolated where practical.
+- Add or update regression tests when changing routing, queues, streaming or tool-call handling.
+- Do not submit credentials, cookies, browser profiles, private configuration or personal data.
+- Keep upstream license and attribution notices intact.
 
-## Publish to GitHub
+For larger changes, open an issue first so the intended behaviour can be discussed before implementation.
 
-Create an empty repository named `mookto-route` under your GitHub account, then run these commands from this project folder:
+## 📜 License and acknowledgements
 
-```bash
-git init -b main
-git add .
-git commit -m "Initial release: Mookto Route v1.7.7"
-git remote add origin https://github.com/Mookto-Official/mookto-route.git
-git push -u origin main
-```
+Mookto Route is distributed under the **GNU General Public License v3.0 (GPL-3.0)**. See the [LICENSE](LICENSE) file for the applicable terms.
+
+This repository is a branded distribution of the existing ZeroAPI browser bridge and retains attribution to the earlier ZeroScript work by **sebattfg**. The upstream project is available at [RubCut/ZeroAPI](https://github.com/RubCut/ZeroAPI).
+
+Mookto Route's branding does not claim original authorship of upstream components. Please retain the applicable copyright, license and attribution notices when redistributing or modifying the project.
+
+---
+
+<div align="center">
+
+**Mookto Route · Built for a more connected browser workflow**
+
+[Repository](https://github.com/Mookto-Official/Mookto-Route) · [Issues](https://github.com/Mookto-Official/Mookto-Route/issues) · [License](LICENSE)
+
+<sub>Version 1.7.7</sub>
+
+</div>
